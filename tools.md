@@ -1,4 +1,4 @@
-# 🛠️ Cloud Security Posture Management (CSPM) & Governance Tools
+# 🛠️ Cloud Security & Governance Tools
 
 > **Overview:** Open-source cloud security tools used to audit multi-cloud configurations, map attack surfaces, verify CIS compliance benchmarks, query cloud assets via SQL, and enforce automated remediation guardrails.
 
