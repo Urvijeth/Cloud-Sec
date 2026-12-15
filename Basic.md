@@ -3,7 +3,7 @@
 > **Overview:** Core concepts of cloud computing, deployment and service models, the Shared Responsibility Model, multi-cloud capability mappings (AWS, Azure, GCP), hierarchical governance guardrails, and foundational defensive security practices.
 
 ---
-## 🌐 1. Cloud Computing Fundamentals
+## 🌐  Cloud Computing Fundamentals
 
 **Cloud Computing** is the on-demand delivery of compute, storage, database, networking, and software resources over the internet with **pay-as-you-go pricing**.
 
@@ -16,7 +16,7 @@
 
 ---
 
-## 🏗️ 2. Cloud Deployment Models
+##  Cloud Deployment Models
 
 | Deployment Model | Description | Primary Security Consideration |
 | :--- | :--- | :--- |
@@ -27,7 +27,7 @@
 
 ---
 
-## 🛡️ 3. Cloud Service Models & Shared Responsibility
+## 🛡️  Cloud Service Models & Shared Responsibility
 
 Cloud security operates under the **Shared Responsibility Model**, which divides security duties between the Cloud Service Provider (CSP) and the Customer:
 
@@ -86,7 +86,7 @@ Provides complete, turnkey cloud software applications accessed directly via web
   * Operating system, runtime, and database infrastructure
   * Virtualization, physical servers, and data center security
 
-## 🏛️ 6. Cloud Resource Hierarchy & Governance Guardrails
+##  Cloud Resource Hierarchy & Governance Guardrails
 
 Cloud environments use a nested hierarchy to separate billing, isolate workloads, and enforce top-down security boundaries:
 
@@ -106,3 +106,58 @@ Cloud environments use a nested hierarchy to separate billing, isolate workloads
 > **Security Guardrail Rule:** **IAM policies** and **Service Control Policies (SCPs)** / **Organization Policies** cascade **downward** from the **Organization Root** to individual **Cloud Resources**. A deny guardrail applied at a higher level (such as blocking unapproved regions or disabling root account usage) cannot be overridden by administrator permissions at lower levels.
 
 ---
+
+## 🧱 Four Core Cloud Security Pillars
+
+Modern cloud security architectures are built around four foundational design principles:
+
+1. **Least Privilege Access:** Grant only the minimal permissions (actions and resources) required for an identity or workload to execute its specific task.
+2. **Zero Trust Verification:** Never trust implicit network location; authenticate, authorize, and encrypt **every API call** and request regardless of network origin.
+3. **Defense in Depth:** Layer multiple independent security controls—combining strict **IAM policies**, **VPC network isolation**, and **KMS encryption** so no single control failure exposes data.
+4. **Security as Code (SaC):** Automate security policy checks, Infrastructure-as-Code (IaC) scanning, and compliance validation directly inside **CI/CD deployment pipelines**.
+
+---
+
+## 📡 Cloud Telemetry, Logging & Threat Detection
+
+> **Core Principle:** Continuous **control-plane telemetry** is mandatory for detecting API abuse, unauthorized configuration changes, and privilege escalation.
+
+* **Control Plane Audit Logs:** Record every management API call (*who did what, when, and from which IP*).
+  * **AWS:** `AWS CloudTrail`
+  * **Azure:** `Azure Activity Logs` / `Entra ID Audit Logs`
+  * **GCP:** `Cloud Audit Logs` (Admin Activity & Data Access)
+* **Network Telemetry:** Capture east-west and north-south traffic metadata across virtual networks to detect reconnaissance, lateral movement, and data exfiltration.
+  * **Services:** `VPC Flow Logs` (AWS/GCP) and `NSG Flow Logs / Packet Capture` (Azure).
+* **Managed Threat Detection:** Continuously analyze control-plane logs, DNS queries, and flow logs using threat intelligence and anomaly detection.
+  * **Services:** `Amazon GuardDuty`, `Microsoft Defender for Cloud`, and `GCP Security Command Center`.
+
+---
+
+## 🎯  MITRE ATT&CK Framework for Cloud
+
+The **MITRE ATT&CK Cloud Matrix** maps real-world adversary tactics and techniques targeting cloud control planes, identities, and hosted workloads:
+
+| Tactic | Key Cloud Techniques | ATT&CK ID | Security Impact / Attack Vector |
+| :--- | :--- | :---: | :--- |
+| **Initial Access** | Valid Accounts: Cloud Accounts | `T1078.004` | Compromised IAM user, root, or federated SSO credentials. |
+| **Execution** | Command & Scripting Interpreter / Native API | `T1059` / `T1106` | Executing malicious scripts via cloud CLI, SDKs, or user-data scripts. |
+| **Persistence / PrivEsc** | Account Manipulation: Additional Cloud Credentials | `T1098.001` | Attacker generates persistent access keys on an existing IAM user. |
+| **Persistence / PrivEsc** | Account Manipulation: Additional Cloud Roles | `T1098.003` | Attacker attaches high-privilege roles/policies to escalate permissions. |
+| **Defense Evasion** | Impair Defenses: Disable or Modify Cloud Logs | `T1562.008` | Stopping CloudTrail, deleting flow logs, or operating in unmonitored regions. |
+| **Credential Access** | Unsecured Credentials: Credentials In Files | `T1552.001` | Harvesting hardcoded API keys from code repos, S3 buckets, or EC2 user data. |
+| **Discovery** | Permission Groups Discovery: Cloud Groups | `T1069.003` | Enumerating IAM roles, groups, and privilege boundaries via `List*`/`Describe*` APIs. |
+| **Lateral Movement** | Use Alternate Authentication Material: Application Access Token | `T1550.001` | Reusing stolen OAuth tokens, STS temporary tokens, or IMDSv1 metadata credentials. |
+| **Collection** | Data Staged: Remote Data Staging | `T1074.002` | Aggregating sensitive data into an attacker-controlled cloud bucket before exfiltration. |
+| **Exfiltration** | Exfiltration Over Web Service: Exfiltration Over Webhook | `T1567.004` | Exfiltrating stolen cloud data over legitimate HTTPS webhooks or cloud APIs. |
+| **Impact** | Resource Hijacking (Cryptomining) | `T1496` | Spinning up unauthorized high-CPU/GPU compute instances for cryptojacking. |
+
+---
+
+##  Top Cloud Misconfigurations & Defensive Checklist
+
+* [ ] **Enforce MFA & Lock Down Root:** Enable hardware/virtual MFA on all human accounts and restrict root/global admin usage.
+* [ ] **Eliminate Static Credentials:** Use temporary IAM roles and workload identity federation instead of long-lived access keys.
+* [ ] **Block Public Storage Exposure:** Enable account-level *Block Public Access* on S3, Azure Blob, and GCS buckets.
+* [ ] **Restrict Management Ports:** Never expose SSH (`22`) or RDP (`3389`) to `0.0.0.0/0`; use bastion hosts, AWS SSM Session Manager, or GCP IAP.
+* [ ] **Enforce Encryption Everywhere:** Enable KMS encryption at rest for buckets, volumes, and snapshots, and enforce TLS 1.2+ in transit.
+* [ ] **Enable Multi-Region Audit Logging:** Ensure CloudTrail / Activity Logs / Audit
