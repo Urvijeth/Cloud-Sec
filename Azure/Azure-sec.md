@@ -145,3 +145,77 @@ Azure uses **two separate role systems**—one for identities and one for cloud 
 | **What It Controls** | Tenant users, groups, apps, domains, licenses | Azure resources (VMs, Storage, Key Vaults, Networks) |
 | **Key Built-In Roles** | • **Global Administrator:** Full control over tenant users & apps<br>• **Application Administrator:** Can add secrets/certs to Enterprise Apps<br>• **Privileged Role Administrator:** Can assign Entra roles & grant API consent | • **Owner (`*`):** Full resource control + can assign RBAC roles to others<br>• **Contributor:** Create/modify resources, but **cannot** assign RBAC roles<br>• **User Access Administrator:** Manages RBAC access (can grant `Owner` to anyone) |
 | **Key Escalation Risk** | **Tenant Pivot:** A **Global Admin** can elevate themselves to **User Access Administrator** in ARM—pivoting from Identity Plane to full Azure Resource control. | **Custom Role Wildcards:** Overly broad wildcard `Actions` or `DataActions` allow hidden privilege escalation. |
+
+
+# 🛡️ Module 04: Azure Privilege Escalation, Storage & Key Vault Security
+
+> **Simple Study Notes** covering **Azure Attack Vectors & Security Fundamentals** — high-impact privilege escalation paths, Azure Storage data exposure risks, Key Vault & secrets management abuse, and quick defensive fixes.
+
+---
+
+
+## 1. High-Impact Azure Privilege Escalation Primitives
+
+Attackers often move from limited Control Plane or identity permissions to full VM or Subscription takeover using four primary escalation vectors:
+
+| Vector | Target Component | Required Permission / Role | Security Impact |
+| :--- | :--- | :--- | :--- |
+| **01. VM RunCommand** | Azure Virtual Machines | `Contributor` or `Virtual Machine Contributor` | Executes arbitrary OS commands as `SYSTEM` (Windows) or `root` (Linux) |
+| **02. App Secret Injection** | Entra ID App Registrations | `Application Owner` or `Application Admin` | Adds a new client secret to impersonate a privileged Service Principal |
+| **03. Automation Runbooks** | Azure Automation Accounts | `Contributor` or `Automation Contributor` | Modifies/runs scripts under a privileged Automation Managed Identity |
+| **04. Elevate Access Toggle** | Entra ID Tenant Properties | `Global Administrator` | Grants `User Access Administrator` across **all Azure subscriptions** |
+
+### How Each Vector Works
+* **Vector 01 — VM RunCommand:**  
+  Anyone with **Contributor** access on a VM can invoke the Azure `RunCommand` API (`Microsoft.Compute/virtualMachines/runCommand/action`) to run PowerShell or Bash scripts directly inside the VM without needing SSH/RDP credentials. Because commands run as **`SYSTEM` / `root`**, the attacker can steal the VM's **Managed Identity** token from the local metadata service.
+* **Vector 02 — App Secret Injection:**  
+  Users listed as **Owners** of an App Registration (or `Application Administrators` in Entra ID) can generate a brand-new **Client Secret** or upload a certificate. They can then log in as that Service Principal (`Client ID + new Secret`) and inherit all Entra ID and Azure RBAC permissions assigned to the app.
+* **Vector 03 — Automation Runbooks:**  
+  Azure **Automation Accounts** execute scheduled or triggered scripts (**Runbooks**) that frequently run with high-privilege Subscription-level Managed Identities. Compromising a `Contributor` lets an attacker edit a runbook to assign themselves `Owner` over the subscription.
+* **Vector 04 — Elevate Access Toggle:**  
+  In Microsoft Entra ID, a **Global Administrator** can flip on **"Access management for Azure resources"**. This temporarily gives the Global Admin the **User Access Administrator** role at the Root Scope (`/`), letting them assign themselves `Owner` on every subscription in the tenant.
+
+---
+
+## 2. Azure Storage Security & Data Exposure
+
+Misconfigured Azure Storage Accounts frequently expose sensitive files, credentials, and infrastructure backups:
+
+| Attack Vector | How It Works | Primary Impact |
+| :--- | :--- | :--- |
+| **Anonymous Container Enumeration** | Appending `?restype=container&comp=list` to a public Blob container URL | Lists all filenames in the container in XML format so attackers can download everything |
+| **Shared Access Signature (SAS) Leaks** | Hardcoded or long-lived SAS URLs exposed in public client-side JavaScript or repos | Anyone with the SAS URL gains read/write access until the token expires |
+| **Storage Account Master Keys** | Calling `listKeys` via ARM (`Microsoft.Storage/storageAccounts/listKeys/action`) | Retrieves root storage keys that **completely bypass Blob RBAC controls** |
+| **VHD & Terraform State Pillaging** | Downloading exposed `.vhd` VM disk images or `terraform.tfstate` files | Offline extraction of Windows/Linux password hashes (`.vhd`) or plaintext secrets (`.tfstate`) |
+
+### Key Takeaways
+* **Control Plane vs. Data Plane Bypass:** Even if a `Contributor` is blocked from reading blobs via Azure RBAC, having permission to run **`listKeys`** gives them the Storage Account's master access keys—bypassing RBAC entirely.
+* **High-Value Files to Protect:** Always restrict access to backup containers storing **VM disk snapshots (`.vhd`)** and Infrastructure-as-Code state files (**`terraform.tfstate`**), as Terraform state files store resource secrets in plaintext.
+
+---
+
+## 3. Key Vault & Secrets Management Abuse
+
+> **Core Concept:** Compromising an identity with **Control Plane `Contributor`** rights on a Key Vault can allow an attacker to self-grant **Data Plane** access to read secrets, keys, and certificates.
+
+```text
+[ Control Plane: Contributor ] ──(setPolicy)──► [ Legacy Access Policy ] ──► [ Data Plane: Secret Get/List ]
+```
+
+### Four Key Vault Abuse Techniques
+
+1. **Legacy Access Policies (`setPolicy` Abuse):**
+   * Older Key Vaults use **Vault Access Policies** instead of Azure RBAC.
+   * A Control Plane **Contributor** can run `setPolicy` (`Microsoft.KeyVault/vaults/write`) on the vault to add themselves with **Secret `Get` and `List`** permissions, immediately reading all stored secrets.
+2. **Key Vault RBAC Model (Modern Protection):**
+   * Newer Key Vaults use **Azure RBAC**, which strictly separates Control Plane management from Data Plane secret reading.
+   * A standard `Contributor` **cannot** read secrets or edit RBAC roles—reading secrets requires **`Key Vault Secrets Officer`** (or `Key Vault Secrets User`), or **`User Access Administrator`** / **`Owner`** to assign roles.
+3. **Certificate PFX Export:**
+   * If a certificate in Key Vault is marked as **exportable**, an attacker with Certificate `Get` permissions can download the full **`.pfx` file** (including the **private key**).
+   * This private key can be abused for **TLS spoofing** or **AD CS** client certificate impersonation.
+4. **App Service Key Vault References (Kudu SCM):**
+   * Azure App Services often pull secrets from Key Vault using `@Microsoft.KeyVault(...)` syntax in Application Settings, which Azure resolves into **environment variables**.
+   * An attacker with access to the App Service **Kudu SCM debug console** (`https://<app-name>.scm.azurewebsites.net`) can view environment variables and extract the resolved plaintext secrets.
+
+---
+
